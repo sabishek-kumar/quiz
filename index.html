@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Online Quiz Maker</title>
+  <style>
+    /* Simple responsive layout */
+    :root{--accent:#2563eb;--muted:#6b7280;--bg:#f8fafc}
+    *{box-sizing:border-box} body{font-family:Inter,system-ui,Arial;background:var(--bg);margin:0;padding:1rem;color:#111}
+    .container{max-width:980px;margin:0 auto}
+    header{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+    .brand{font-weight:700;color:var(--accent)}
+    nav button{margin-left:.5rem}
+    main{margin-top:1rem}
+    .card{background:#fff;padding:1rem;border-radius:10px;box-shadow:0 6px 18px rgba(10,10,20,0.06);margin-bottom:1rem}
+    .split{display:grid;grid-template-columns:1fr 360px;gap:1rem}
+    @media(max-width:860px){.split{grid-template-columns:1fr}}
+    label{display:block;font-size:0.9rem;margin-top:.6rem}
+    input[type=text],input[type=email],select,textarea{width:100%;padding:.6rem;margin-top:.25rem;border-radius:8px;border:1px solid #e6e9ee}
+    .btn{background:var(--accent);color:#fff;border:none;padding:.6rem .9rem;border-radius:8px;cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.12)}
+    .quiz-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .question-box{border-radius:8px;padding:.75rem;border:1px dashed #e9eefb;margin-top:.5rem;background:#fbfdff}
+    .option{display:flex;gap:.6rem;align-items:center;padding:.35rem;border-radius:6px;margin-top:.4rem}
+    .correct{background:#eefcf3}
+    footer{margin-top:1rem;text-align:center;color:var(--muted);font-size:0.9rem}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand">QuizForge</div>
+        <div class="small">Create & take quizzes — instant feedback</div>
+      </div>
+
+      <div id="auth-controls">
+        <button id="btn-show-login" class="btn ghost">Log in</button>
+        <button id="btn-show-register" class="btn ghost">Register</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Main split: left = flow, right = auth/create boxes -->
+      <div class="split">
+
+        <div id="main-column">
+          <!-- Home / Listing -->
+          <section id="home" class="card">
+            <h2>Welcome</h2>
+            <p class="small">Choose to create a new quiz or take an existing one below.</p>
+
+            <div style="margin-top:1rem">
+              <button id="btn-open-create" class="btn">Create a Quiz</button>
+              <button id="btn-refresh-list" class="btn ghost">Refresh list</button>
+            </div>
+          </section>
+
+          <!-- Quiz listing -->
+          <section id="listing" class="card">
+            <h3>Available Quizzes</h3>
+            <div id="quizzes" class="quiz-list small">Loading...</div>
+          </section>
+
+          <!-- Quiz taking area (dynamic) -->
+          <section id="take-area" class="card" style="display:none">
+            <div id="take-container"></div>
+          </section>
+
+          <!-- Results -->
+          <section id="results" class="card" style="display:none">
+            <h3>Results</h3>
+            <div id="score"></div>
+            <div id="answers"></div>
+            <div style="margin-top:1rem"><button id="close-results" class="btn ghost">Back to list</button></div>
+          </section>
+        </div>
+
+        <!-- Right column: Register / Login / Create -->
+        <aside>
+          <!-- Auth box -->
+          <div id="auth-box" class="card">
+            <div id="auth-forms">
+              <div id="log-form">
+                <h4>Login</h4>
+                <label>Email <input id="login-email" type="email"></label>
+                <label>Password <input id="login-pass" type="text"></label>
+                <div style="margin-top:.6rem">
+                  <button id="btn-login" class="btn">Login</button>
+                </div>
+              </div>
+
+              <div id="reg-form" style="display:none">
+                <h4>Register</h4>
+                <label>Email <input id="reg-email" type="email"></label>
+                <label>Password <input id="reg-pass" type="text"></label>
+                <div style="margin-top:.6rem">
+                  <button id="btn-register" class="btn">Register</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="signed-in" style="display:none">
+              <div class="small">Signed in as <span id="user-email"></span></div>
+              <div style="margin-top:.6rem">
+                <button id="btn-logout" class="btn ghost">Logout</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Create Quiz -->
+          <div id="create-box" class="card">
+            <h4>Create Quiz</h4>
+            <label>Quiz Title <input id="quiz-title" type="text" placeholder="E.g., JS Basics"></label>
+
+            <div id="questions-area">
+              <!-- questions appended here -->
+            </div>
+
+            <div style="margin-top:.6rem;display:flex;gap:.6rem">
+              <button id="btn-add-q" class="btn ghost">Add question</button>
+              <button id="btn-publish" class="btn">Publish Quiz</button>
+            </div>
+
+            <div id="create-msg" class="small" style="margin-top:.6rem"></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <footer>
+      <div class="small">© <span id="year"></span> QuizForge — demo powered by Firebase</div>
+    </footer>
+  </div>
+
+  <!-- Firebase SDKs -->
+  <script type="module">
+    // --- 1) Add your Firebase config here (replace the object below) ---
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-auth.js";
+    import { getFirestore, collection, addDoc, getDocs, doc, getDoc, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_AUTH_DOMAIN",
+      projectId: "YOUR_PROJECT_ID",
+      // ...other keys
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // DOM refs
+    const yearEl = document.getElementById('year');
+    yearEl.textContent = new Date().getFullYear();
+
+    const showLoginBtn = document.getElementById('btn-show-login');
+    const showRegBtn = document.getElementById('btn-show-register');
+    const logForm = document.getElementById('log-form');
+    const regForm = document.getElementById('reg-form');
+    const signedInBox = document.getElementById('signed-in');
+    const userEmailSpan = document.getElementById('user-email');
+
+    const btnLogin = document.getElementById('btn-login');
+    const btnRegister = document.getElementById('btn-register');
+    const btnLogout = document.getElementById('btn-logout');
+
+    const btnOpenCreate = document.getElementById('btn-open-create');
+    const createBox = document.getElementById('create-box');
+    const btnAddQ = document.getElementById('btn-add-q');
+    const questionsArea = document.getElementById('questions-area');
+    const btnPublish = document.getElementById('btn-publish');
+    const createMsg = document.getElementById('create-msg');
+
+    const quizzesDiv = document.getElementById('quizzes');
+    const btnRefresh = document.getElementById('btn-refresh-list');
+
+    const takeArea = document.getElementById('take-area');
+    const takeContainer = document.getElementById('take-container');
+    const resultsSection = document.getElementById('results');
+    const scoreDiv = document.getElementById('score');
+    const answersDiv = document.getElementById('answers');
+    const closeResultsBtn = document.getElementById('close-results');
+
+    // auth form toggles
+    showLoginBtn.onclick = ()=>{ logForm.style.display='block'; regForm.style.display='none'; }
+    showRegBtn.onclick = ()=>{ logForm.style.display='none'; regForm.style.display='block'; }
+
+    // ------------- AUTH: register/login/logout ----------------
+    btnRegister.onclick = async ()=>{
+      const email = document.getElementById('reg-email').value;
+      const pass = document.getElementById('reg-pass').value;
+      try{
+        await createUserWithEmailAndPassword(auth,email,pass);
+        createMsg.textContent = "Registered — logged in.";
+      }catch(e){ alert("Register error: "+e.message); }
+    };
+
+    btnLogin.onclick = async ()=>{
+      const email = document.getElementById('login-email').value;
+      const pass = document.getElementById('login-pass').value;
+      try{ await signInWithEmailAndPassword(auth,email,pass); }catch(e){ alert("Login error: "+e.message); }
+    };
+
+    btnLogout.onclick = ()=> signOut(auth);
+
+    onAuthStateChanged(auth, user=>{
+      if(user){
+        userEmailSpan.textContent = user.email;
+        signedInBox.style.display='block';
+        document.getElementById('auth-forms').style.display='none';
+      } else {
+        signedInBox.style.display='none';
+        document.getElementById('auth-forms').style.display='block';
+      }
+    });
+
+    // ---------- Create quiz UI helpers ----------
+    let localQuestions = []; // local builder state (transient)
+
+    function renderQuestions(){
+      questionsArea.innerHTML = '';
+      localQuestions.forEach((q, idx)=>{
+        const div = document.createElement('div');
+        div.className = 'question-box';
+        div.innerHTML = `
+          <label>Q${idx+1} <input type="text" data-qtext placeholder="Question text" value="${escapeHtml(q.text)}"></label>
+          <div style="margin-top:.4rem">
+            ${[0,1,2,3].map(i => `
+              <div class="option ${q.correct===i ? 'correct':''}">
+                <input data-opt-index type="radio" name="correct-${idx}" ${q.correct===i ? 'checked':''} data-opt="${i}">
+                <input type="text" data-opt-text placeholder="Option ${i+1}" value="${escapeHtml(q.options[i]||'')}">
+              </div>`).join('')}
+          </div>
+          <div style="margin-top:.45rem">
+            <button data-del class="btn ghost">Delete</button>
+          </div>
+        `;
+        // events
+        div.querySelector('[data-del]').onclick = ()=>{ localQuestions.splice(idx,1); renderQuestions(); }
+        div.querySelectorAll('[data-opt-text]').forEach((el,i)=>{
+          el.oninput = ()=>{ localQuestions[idx].options[i]=el.value; }
+        });
+        div.querySelectorAll('[data-opt-index]').forEach((el,i)=>{
+          el.onchange = ()=>{ localQuestions[idx].correct = i; renderQuestions(); }
+        });
+        div.querySelector('[data-qtext]').oninput = (e)=>{ localQuestions[idx].text = e.target.value; }
+        questionsArea.appendChild(div);
+      });
+    }
+
+    btnAddQ.onclick = ()=>{
+      localQuestions.push({text:'',options:['','','',''],correct:0});
+      renderQuestions();
+    };
+
+    // publish to Firestore
+    btnPublish.onclick = async ()=>{
+      const title = document.getElementById('quiz-title').value.trim();
+      if(!auth.currentUser){ alert('You must be logged in to publish.');
+        return;
+      }
+      if(!title || localQuestions.length===0){ alert('Add title and at least 1 question'); return; }
+      // minimal validation
+      for(const q of localQuestions){
+        if(!q.text || q.options.some(o=>!o)) { alert('Fill every question and option'); return; }
+      }
+      try{
+        const docRef = await addDoc(collection(db,'quizzes'),{
+          title,
+          author: auth.currentUser.uid,
+          authorEmail: auth.currentUser.email,
+          questions: localQuestions,
+          createdAt: serverTimestamp()
+        });
+        createMsg.textContent = 'Published! Quiz id: '+docRef.id;
+        // reset
+        localQuestions = []; document.getElementById('quiz-title').value=''; renderQuestions();
+        loadQuizzes();
+      }catch(e){ alert('Error publishing: '+e.message) }
+    };
+
+    // ------------- Listing quizzes -------------
+    async function loadQuizzes(){
+      quizzesDiv.innerHTML = 'Loading...';
+      try{
+        const qCol = collection(db,'quizzes');
+        const snap = await getDocs(query(qCol, orderBy('createdAt','desc')));
+        const arr = [];
+        snap.forEach(d=>arr.push({id:d.id, ...d.data()}));
+        if(arr.length===0){ quizzesDiv.innerHTML = '<div class="small">No quizzes yet</div>'; return; }
+        quizzesDiv.innerHTML = '';
+        arr.forEach(q=>{
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.style.padding='.7rem';
+          card.innerHTML = `<strong>${escapeHtml(q.title)}</strong><div class="small">By: ${escapeHtml(q.authorEmail||'anon')}</div>
+            <div style="margin-top:.5rem"><button class="btn" data-id="${q.id}">Take quiz</button></div>`;
+          card.querySelector('button').onclick = ()=> openQuizForTaking(q.id);
+          quizzesDiv.appendChild(card);
+        });
+      }catch(e){ quizzesDiv.innerHTML = 'Error loading'; }
+    }
+    btnRefresh.onclick = loadQuizzes;
+
+    // ------------- Taking a quiz -------------
+    async function openQuizForTaking(quizId){
+      takeArea.style.display='block';
+      resultsSection.style.display='none';
+      takeContainer.innerHTML = 'Loading...';
+      try{
+        const dref = doc(db,'quizzes',quizId);
+        const dsnap = await getDoc(dref);
+        if(!dsnap.exists()){ takeContainer.innerHTML = 'Quiz not found'; return; }
+        const quiz = dsnap.data();
+        renderQuizTakeUI(quiz, quizId);
+      }catch(e){ takeContainer.innerHTML='Error: '+e.message; }
+    }
+
+    function renderQuizTakeUI(quiz, quizId){
+      let current = 0;
+      const userAnswers = new Array(quiz.questions.length).fill(null);
+      function showQuestion(){
+        const q = quiz.questions[current];
+        takeContainer.innerHTML = `
+          <h3>${escapeHtml(quiz.title)}</h3>
+          <div class="small">Question ${current+1}/${quiz.questions.length}</div>
+          <div style="margin-top:.6rem"><strong>${escapeHtml(q.text)}</strong></div>
+          <div style="margin-top:.6rem">
+            ${q.options.map((opt,i)=>`<label class="option">
+              <input type="radio" name="opt" ${userAnswers[current]===i? 'checked':''} data-idx="${i}"> ${escapeHtml(opt)}
+            </label>`).join('')}
+          </div>
+          <div style="margin-top:.8rem;display:flex;gap:.5rem">
+            ${current>0? '<button id="prev" class="btn ghost">Prev</button>':''}
+            ${current<quiz.questions.length-1? '<button id="next" class="btn ghost">Next</button>' : '<button id="submit" class="btn">Submit</button>'}
+          </div>
+        `;
+        // wire options
+        takeContainer.querySelectorAll('input[name="opt"]').forEach(el=>{
+          el.onchange = ()=>{ userAnswers[current] = Number(el.dataset.idx); }
+        });
+        if(document.getElementById('prev')) document.getElementById('prev').onclick = ()=>{ current--; showQuestion(); }
+        if(document.getElementById('next')) document.getElementById('next').onclick = ()=>{ current++; showQuestion(); }
+        if(document.getElementById('submit')) document.getElementById('submit').onclick = ()=> submitAnswers(quiz, userAnswers);
+      }
+      showQuestion();
+    }
+
+    function submitAnswers(quiz, userAnswers){
+      // compute score
+      let correctCount = 0;
+      for(let i=0;i<quiz.questions.length;i++){
+        if(userAnswers[i]===quiz.questions[i].correct) correctCount++;
+      }
+      const pct = Math.round((correctCount/quiz.questions.length)*100);
+      // show results
+      scoreDiv.innerHTML = `<strong>${correctCount} / ${quiz.questions.length}</strong> (${pct}%)`;
+      answersDiv.innerHTML = quiz.questions.map((q,i)=>`
+        <div style="margin-top:.6rem">
+          <div><strong>Q${i+1}:</strong> ${escapeHtml(q.text)}</div>
+          <div class="small">Your answer: ${ userAnswers[i] != null ? escapeHtml(q.options[userAnswers[i]]) : '<em>no answer</em>' }</div>
+          <div class="small">Correct: ${escapeHtml(q.options[q.correct])}</div>
+        </div>
+      `).join('');
+      resultsSection.style.display='block';
+      takeArea.style.display='none';
+    }
+
+    closeResultsBtn?.addEventListener('click', ()=>{ resultsSection.style.display='none'; takeArea.style.display='none'; });
+
+    // utility
+    function escapeHtml(s=''){ return (s+'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+    // initial load
+    loadQuizzes();
+  </script>
+</body>
+</html>
